@@ -112,3 +112,13 @@ chmod +x scripts/setup_ubuntu_sdn.sh
 ## Documented Assumptions & Limitations
 - See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for system architecture, network topology diagrams, sequence construction rationale, and CICFlowMeter-to-live-packet mapping details.
 - All experimental results, confusion matrices, and mitigation timings are generated strictly from real model runs and Mininet captures without synthetic metric fabrication.
+
+---
+
+## Documentation Index
+- [Project Overview](docs/project-overview.md) | [Problem Statement](docs/problem-statement.md) | [Requirements Matrix](docs/requirements.md)
+- [System Architecture](docs/ARCHITECTURE.md) | [Implementation Plan](docs/implementation-plan.md) | [Environment Setup](docs/environment-setup.md)
+- [Dataset & SMOTE](docs/dataset-documentation.md) | [Data Directory Guide](data/README.md) | [CNN-LSTM Model](docs/model-documentation.md)
+- [SDN Environment](docs/sdn-documentation.md) | [Wireshark & SDN Integration](docs/integration-documentation.md)
+- [Testing Report](docs/testing-report.md) | [Experimental Results](docs/experimental-results.md) | [Troubleshooting](docs/troubleshooting.md)
+- [Project Progress](PROJECT_PROGRESS.md) | [Changelog](CHANGELOG.md)

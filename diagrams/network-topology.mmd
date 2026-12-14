@@ -1,0 +1,20 @@
+flowchart TD
+    RYU["Ryu OpenFlow 1.3 Controller<br/>127.0.0.1:6653 | REST :8080"]
+    S1["OVS Switch s1 (Core / DPID 1)"]
+    S2["OVS Switch s2 (Normal Access / DPID 2)"]
+    S3["OVS Switch s3 (Test Access / DPID 3)"]
+
+    H4["h4: Target Server (10.0.0.100/24)"]
+    H1["h1: Normal Client 1 (10.0.0.1/24)"]
+    H2["h2: Normal Client 2 (10.0.0.2/24)"]
+    H3["h3: Controlled Attack Host (10.0.0.3/24)"]
+
+    RYU --- S1
+    RYU --- S2
+    RYU --- S3
+    S1 ---|"s1-eth1 (100 Mbps)"| H4
+    S1 ---|"100 Mbps, 2ms"| S2
+    S1 ---|"100 Mbps, 2ms"| S3
+    S2 ---|"50 Mbps, 2ms"| H1
+    S2 ---|"50 Mbps, 2ms"| H2
+    S3 ---|"50 Mbps, 2ms"| H3
