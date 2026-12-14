@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Datasets & large binary artifacts (keep directory structure via .gitkeep)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+*.csv
+*.zip
+*.parquet
+*.npy
+*.npz
+
+# Model weights & large pickles (or track metadata JSONs; ignore heavy binaries)
+artifacts/*.pt
+artifacts/*.pth
+artifacts/*.onnx
+artifacts/*.joblib
+artifacts/*.pkl
+!artifacts/.gitkeep
+
+# Packet captures & runtime logs
+pcaps/*.pcap
+pcaps/*.pcapng
+!pcaps/.gitkeep
+logs/*.log
+logs/*.jsonl
+logs/*.db
+!logs/.gitkeep
+
+# Secrets & environment variables
+.env
+.env.*
+*.pem
+*.key
+kaggle.json
+*token*
+*secret*
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

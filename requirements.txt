@@ -1,0 +1,22 @@
+# Core ML / Data Science / Deep Learning (Python 3.13 compatible, CPU/16GB RAM optimized)
+numpy>=2.1.0
+pandas>=2.2.3
+scikit-learn>=1.6.0
+imbalanced-learn>=0.13.0
+torch>=2.6.0
+joblib>=1.4.2
+
+# Visualization & Evaluation
+matplotlib>=3.10.0
+seaborn>=0.13.2
+
+# Packet / Flow Processing & API / Dashboard
+scapy>=2.6.1
+fastapi>=0.115.6
+uvicorn[standard]>=0.34.0
+pydantic>=2.10.4
+requests>=2.32.3
+httpx>=0.28.1
+
+# Testing
+pytest>=8.3.4
