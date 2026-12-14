@@ -106,8 +106,8 @@ def evaluate_model(
     cm_plot = _plot_confusion_matrix(cm, class_names, plots_dir / "confusion_matrix.png")
     per_cls_plot = _plot_per_class_f1(cls_report_dict, class_names, plots_dir / "per_class_f1.png")
 
-    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    (REPORTS_DIR / "classification_report.txt").write_text(cls_report_text, encoding="utf-8")
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    (report_path.parent / "classification_report.txt").write_text(cls_report_text, encoding="utf-8")
 
     evaluation_payload = {
         "num_test_sequences": int(len(y_true)),
