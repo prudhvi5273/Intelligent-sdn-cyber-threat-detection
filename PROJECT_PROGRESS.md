@@ -18,8 +18,22 @@
 | **Phase 6** | CNN-LSTM & SDN Integration | **Completed (Unit Verified)** | `src/inference/detector.py`, `src/sdn/mitigation_client.py`, `scripts/live_monitor.py` (verified model loading, sequence buffering, and REST alert validation). |
 | **Phase 7** | Automated OpenFlow Attack Mitigation | **Code Complete / Awaiting Live SDN Run** | `IDSSDNController.install_drop_rule` & `remove_drop_rule` in `src/sdn/ryu_controller.py` (priority 100, timeouts, deduplication, protected IP guard). |
 | **Phase 8** | Real-Time Dashboard & Telemetry | **Completed (API Verified)** | `src/dashboard/app.py`, `src/dashboard/telemetry_store.py` (SQLite telemetry & FastAPI routes verified via `TestClient`). |
-| **Phase 9** | End-to-End Experimental Evaluation & Diagrams | **Pending** | `experiments/run_mininet_experiment.py` and `docs/ARCHITECTURE.md` created; awaits trained model + Ubuntu VM SDN execution. |
-| **Phase 10** | GitHub Continuous Push & Verification | **Awaiting Repo Confirmation** | Local `git` initialized and Milestone 1 committed; no remote project repo exists on `prudhvi5273` yet. Awaiting user confirmation to create/link GitHub repository. |
+| **Phase 9** | End-to-End Experimental Evaluation & Diagrams | **Docs & Runner Ready / Pending Live Run** | `experiments/run_mininet_experiment.py`, `docs/ARCHITECTURE.md`, `diagrams/*.mmd`, `docs/testing-report.md`, `docs/experimental-results.md` created; awaits trained model + Ubuntu VM SDN execution. |
+| **Phase 10** | GitHub Continuous Push & Verification | **Blocked (GitHub Auth / Repo Creation)** | Remote `origin` set to `https://github.com/prudhvi5273/intelligent-sdn-cyber-threat-detection.git`; stored Windows Credential Manager GitHub token returned `401 Unauthorized` / `Authentication failed`, and repo does not exist yet on GitHub. |
+
+---
+
+## Tests Performed & Results (Verified)
+- `.\.venv\Scripts\python.exe -m pytest -v`: **5 passed, 1 warning in 18.59s**
+  - `tests/test_pipeline_and_model.py`: synthetic CICIDS2017 end-to-end ML pipeline + `LiveSequenceBuffer` (**2/2 passed**).
+  - `tests/test_capture_and_sdn.py`: Scapy flow extraction + `ThreatDetector`, alert validation + FastAPI dashboard endpoints, real `TShark 4.6.9` PCAP parsing (**3/3 passed**).
+
+## Known Issues & Next Steps
+- See [docs/troubleshooting.md](docs/troubleshooting.md) for resolved bugs (`scapy.all` Windows hang, sandbox WindowsApps alias, evaluator report path) and environment notes.
+- **Next Steps Requiring User Action:**
+  1. Re-authenticate GitHub (`git credential-manager` / fresh PAT) and create `prudhvi5273/intelligent-sdn-cyber-threat-detection`, then push `main`.
+  2. Place CICIDS2017 `MachineLearningCVE/*.pcap_ISCX.csv` files in `data/raw/` and run `scripts/train_pipeline.py`.
+  3. Boot VirtualBox `"ubuntu"` VM (`VBoxManage startvm "ubuntu"`) and share access so `scripts/setup_ubuntu_sdn.sh` and `experiments/run_mininet_experiment.py` can execute.
 
 ---
 
