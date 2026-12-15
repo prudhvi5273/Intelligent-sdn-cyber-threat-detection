@@ -38,11 +38,11 @@ EXPECTED_CORE_FEATURES = [
 
 
 def normalize_label(label: object) -> str:
-    """Normalize CICIDS2017 label strings (e.g., fix mojibake dashes in Web Attack labels)."""
+    """Normalize CICIDS2017 label strings (fix mojibake/en-dash variants in Web Attack labels)."""
     text = str(label).strip()
-    text = text.replace("\ufffd", "-").replace("", "-")
-    text = re.sub(r"\s+", " ", text)
-    text = text.replace("Web Attack - ", "Web Attack - ").replace("Web Attack  - ", "Web Attack - ")
+    text = text.replace("\ufffd", "-").replace("\u2013", "-").replace("\x96", "-")
+    text = re.sub(r"Web Attack\s*[^\w\s]+\s*", "Web Attack - ", text)
+    text = re.sub(r"\s+", " ", text).strip()
     return text
 
 
@@ -90,6 +90,7 @@ def load_and_clean_cicids2017(
             csv_path,
             encoding="latin1",
             low_memory=False,
+            na_values=["Infinity", "infinity", "inf", "-inf", "NaN", "nan"],
             nrows=max_rows_per_file,
         )
         df.columns = [str(c).strip() for c in df.columns]
@@ -108,17 +109,19 @@ def load_and_clean_cicids2017(
         if drop_cols:
             df = df.drop(columns=drop_cols)
 
-        # Convert all non-label columns to numeric float32 cleanly
+        # Convert any remaining object-typed feature columns to numeric cleanly
         feature_cols = [c for c in df.columns if c != "Label"]
         for col in feature_cols:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
+            if df[col].dtype == object or str(df[col].dtype) == "str":
+                df[col] = pd.to_numeric(df[col], errors="coerce")
 
         df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan)
         nan_rows = int(df[feature_cols].isna().any(axis=1).sum())
         df = df.dropna(subset=feature_cols)
 
-        dup_rows = int(df.duplicated().sum())
+        before_dup = len(df)
         df = df.drop_duplicates()
+        dup_rows = int(before_dup - len(df))
 
         for col in feature_cols:
             df[col] = df[col].astype(np.float32)
@@ -138,9 +141,9 @@ def load_and_clean_cicids2017(
         raise ValueError("No valid CICIDS2017 CSV files with a 'Label' column could be loaded.")
 
     combined = pd.concat(frames, ignore_index=True)
-    global_dups = int(combined.duplicated().sum())
-    if global_dups > 0:
-        combined = combined.drop_duplicates().reset_index(drop=True)
+    before_global_dup = len(combined)
+    combined = combined.drop_duplicates().reset_index(drop=True)
+    global_dups = int(before_global_dup - len(combined))
 
     # Drop constant zero-variance columns (e.g., Bwd PSH Flags / Fwd Avg Bulk Rate if all zero)
     feature_cols = [c for c in combined.columns if c != "Label"]

@@ -1,0 +1,41 @@
+{
+  "applied_only_to_training_split": true,
+  "max_samples_per_class_cap": 40000,
+  "smote_k_neighbors": 5,
+  "total_before": 1748585,
+  "total_after": 600000,
+  "distribution_before": {
+    "BENIGN": 1450577,
+    "Bot": 1364,
+    "DDoS": 89610,
+    "DoS GoldenEye": 7197,
+    "DoS Hulk": 120992,
+    "DoS Slowhttptest": 3659,
+    "DoS slowloris": 3762,
+    "FTP-Patator": 4152,
+    "Heartbleed": 8,
+    "Infiltration": 25,
+    "PortScan": 63486,
+    "SSH-Patator": 2253,
+    "Web Attack \u00ef\u00bf\u00bd Brute Force": 1029,
+    "Web Attack \u00ef\u00bf\u00bd Sql Injection": 15,
+    "Web Attack \u00ef\u00bf\u00bd XSS": 456
+  },
+  "distribution_after": {
+    "BENIGN": 40000,
+    "Bot": 40000,
+    "DDoS": 40000,
+    "DoS GoldenEye": 40000,
+    "DoS Hulk": 40000,
+    "DoS Slowhttptest": 40000,
+    "DoS slowloris": 40000,
+    "FTP-Patator": 40000,
+    "Heartbleed": 40000,
+    "Infiltration": 40000,
+    "PortScan": 40000,
+    "SSH-Patator": 40000,
+    "Web Attack \u00ef\u00bf\u00bd Brute Force": 40000,
+    "Web Attack \u00ef\u00bf\u00bd Sql Injection": 40000,
+    "Web Attack \u00ef\u00bf\u00bd XSS": 40000
+  }
+}

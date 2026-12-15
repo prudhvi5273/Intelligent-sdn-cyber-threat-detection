@@ -71,6 +71,8 @@ def test_full_ml_pipeline_end_to_end(tmp_path: Path) -> None:
 
     df, report = load_and_clean_cicids2017(raw_dir=raw_dir, save_inspection_report=False)
     assert report["num_classes"] == 4
+    assert "BENIGN" in report["class_distribution"]
+    assert "Web Attack - Brute Force" in report["class_distribution"]
     assert df.isna().sum().sum() == 0
 
     split = stratified_split_no_leakage(df)

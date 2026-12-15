@@ -2,6 +2,17 @@
 
 All notable changes and development milestones for this project are recorded in chronological order.
 
+## [0.3.0] - 2026-12-15
+### Added
+- Reproducible CICIDS2017 CSV downloader (`scripts/download_dataset.py`) fetching all 8 `MachineLearningCVE` files.
+- Trained and evaluated `HybridCNNLSTM` on full CICIDS2017 (`2,497,980` clean rows, `15` classes, `30` RF+MI features, training-only SMOTE `1,748,585 -> 600,000`), achieving `99.91%` test accuracy (`Macro F1=0.8966`, `Weighted F1=0.9992`).
+- Generated real evaluation reports (`experiments/reports/*`), confusion matrix, accuracy/loss curves, SMOTE distribution, and per-class F1 plots (`experiments/plots/*`).
+- Saved preprocessing config and selected features (`artifacts/selected_features.json`, `artifacts/preprocessing_config.json`).
+
+### Fixed
+- Fixed `normalize_label` in `src/data/dataset.py` where `.replace("", "-")` inserted hyphens between characters.
+- Optimized CSV loading and deduplication in `src/data/dataset.py` (`na_values` C-level parsing and single-pass duplicate count).
+
 ## [0.2.0] - 2026-12-14
 ### Added
 - Complete multi-stage documentation under `docs/` (`project-overview.md`, `problem-statement.md`, `requirements.md`, `implementation-plan.md`, `environment-setup.md`, `dataset-documentation.md`, `model-documentation.md`, `sdn-documentation.md`, `integration-documentation.md`, `testing-report.md`, `experimental-results.md`, `troubleshooting.md`).

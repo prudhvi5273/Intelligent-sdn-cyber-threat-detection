@@ -1,0 +1,95 @@
+{
+  "files_loaded": 8,
+  "per_file_stats": [
+    {
+      "file": "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+      "raw_rows": 225745,
+      "nan_or_inf_rows_removed": 34,
+      "duplicate_rows_removed": 2629,
+      "clean_rows": 223082
+    },
+    {
+      "file": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+      "raw_rows": 286467,
+      "nan_or_inf_rows_removed": 371,
+      "duplicate_rows_removed": 72319,
+      "clean_rows": 213777
+    },
+    {
+      "file": "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+      "raw_rows": 191033,
+      "nan_or_inf_rows_removed": 122,
+      "duplicate_rows_removed": 6867,
+      "clean_rows": 184044
+    },
+    {
+      "file": "Monday-WorkingHours.pcap_ISCX.csv",
+      "raw_rows": 529918,
+      "nan_or_inf_rows_removed": 437,
+      "duplicate_rows_removed": 26831,
+      "clean_rows": 502650
+    },
+    {
+      "file": "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+      "raw_rows": 288602,
+      "nan_or_inf_rows_removed": 207,
+      "duplicate_rows_removed": 35605,
+      "clean_rows": 252790
+    },
+    {
+      "file": "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+      "raw_rows": 170366,
+      "nan_or_inf_rows_removed": 135,
+      "duplicate_rows_removed": 6052,
+      "clean_rows": 164179
+    },
+    {
+      "file": "Tuesday-WorkingHours.pcap_ISCX.csv",
+      "raw_rows": 445909,
+      "nan_or_inf_rows_removed": 264,
+      "duplicate_rows_removed": 24019,
+      "clean_rows": 421626
+    },
+    {
+      "file": "Wednesday-workingHours.pcap_ISCX.csv",
+      "raw_rows": 692703,
+      "nan_or_inf_rows_removed": 1297,
+      "duplicate_rows_removed": 80914,
+      "clean_rows": 610492
+    }
+  ],
+  "global_duplicates_removed": 74660,
+  "zero_variance_columns_removed": [
+    "Bwd PSH Flags",
+    "Bwd URG Flags",
+    "Fwd Avg Bytes/Bulk",
+    "Fwd Avg Packets/Bulk",
+    "Fwd Avg Bulk Rate",
+    "Bwd Avg Bytes/Bulk",
+    "Bwd Avg Packets/Bulk",
+    "Bwd Avg Bulk Rate"
+  ],
+  "final_shape": [
+    2497980,
+    71
+  ],
+  "num_features": 70,
+  "num_classes": 15,
+  "class_distribution": {
+    "BENIGN": 2072254,
+    "DoS Hulk": 172846,
+    "DDoS": 128014,
+    "PortScan": 90694,
+    "DoS GoldenEye": 10282,
+    "FTP-Patator": 5931,
+    "DoS slowloris": 5374,
+    "DoS Slowhttptest": 5228,
+    "SSH-Patator": 3219,
+    "Bot": 1948,
+    "Web Attack \u00ef\u00bf\u00bd Brute Force": 1470,
+    "Web Attack \u00ef\u00bf\u00bd XSS": 652,
+    "Infiltration": 36,
+    "Web Attack \u00ef\u00bf\u00bd Sql Injection": 21,
+    "Heartbleed": 11
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "selection_method": "0.6 * RandomForestImportance + 0.4 * MutualInformation (fit on train split only)",
+  "ranking_sample_size": 120000,
+  "total_candidate_features": 70,
+  "num_selected_features": 30,
+  "selected_features": [
+    "Destination Port",
+    "Init_Win_bytes_backward",
+    "Bwd Header Length",
+    "Flow Duration",
+    "Average Packet Size",
+    "Total Length of Fwd Packets",
+    "Packet Length Variance",
+    "Packet Length Mean",
+    "Bwd Packets/s",
+    "Subflow Fwd Bytes",
+    "Fwd Packet Length Max",
+    "Init_Win_bytes_forward",
+    "Fwd IAT Max",
+    "Packet Length Std",
+    "Bwd Packet Length Mean",
+    "Flow IAT Max",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Subflow Bwd Bytes",
+    "Fwd IAT Total",
+    "Max Packet Length",
+    "Avg Fwd Segment Size",
+    "Fwd Header Length.1",
+    "Total Length of Bwd Packets",
+    "Avg Bwd Segment Size",
+    "Total Backward Packets",
+    "Fwd Header Length",
+    "Flow IAT Std",
+    "Flow Bytes/s",
+    "Total Fwd Packets"
+  ],
+  "top_ranked_details": [
+    {
+      "feature": "Destination Port",
+      "rf_importance": 0.0586644434611282,
+      "mutual_info": 0.37174089518258,
+      "combined_score": 0.867236123555092,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Init_Win_bytes_backward",
+      "rf_importance": 0.045993721949547865,
+      "mutual_info": 0.44714443640692814,
+      "combined_score": 0.7918501887788476,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Bwd Header Length",
+      "rf_importance": 0.033170960392668924,
+      "mutual_info": 0.3703934998630922,
+      "combined_score": 0.6055288265874574,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Flow Duration",
+      "rf_importance": 0.03070082531497359,
+      "mutual_info": 0.38462230813163445,
+      "combined_score": 0.590493892608914,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Average Packet Size",
+      "rf_importance": 0.01810124628573385,
+      "mutual_info": 0.5564231215785445,
+      "combined_score": 0.5851333981956118,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Total Length of Fwd Packets",
+      "rf_importance": 0.024102341688544287,
+      "mutual_info": 0.4681688547393814,
+      "combined_score": 0.5830665666795275,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Packet Length Variance",
+      "rf_importance": 0.018372083386696235,
+      "mutual_info": 0.5279478967663322,
+      "combined_score": 0.5674332328413632,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Packet Length Mean",
+      "rf_importance": 0.01775966350188659,
+      "mutual_info": 0.5281588330618241,
+      "combined_score": 0.5613212476255393,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Bwd Packets/s",
+      "rf_importance": 0.02961225052916498,
+      "mutual_info": 0.35776561699065645,
+      "combined_score": 0.5600536515127301,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Subflow Fwd Bytes",
+      "rf_importance": 0.021250493995164012,
+      "mutual_info": 0.46725106867693467,
+      "combined_score": 0.5532390615691821,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Fwd Packet Length Max",
+      "rf_importance": 0.023306548817658593,
+      "mutual_info": 0.4356898409586807,
+      "combined_score": 0.5515790389429869,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Init_Win_bytes_forward",
+      "rf_importance": 0.02255863973016603,
+      "mutual_info": 0.4327701001933211,
+      "combined_score": 0.5418307432397713,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Fwd IAT Max",
+      "rf_importance": 0.0236085234047923,
+      "mutual_info": 0.4152015290106814,
+      "combined_score": 0.5399389482744235,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Packet Length Std",
+      "rf_importance": 0.014740515106182076,
+      "mutual_info": 0.5298605213523098,
+      "combined_score": 0.5316657286417404,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Bwd Packet Length Mean",
+      "rf_importance": 0.017782772531199878,
+      "mutual_info": 0.48446816019887495,
+      "combined_score": 0.5301493621604901,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Flow IAT Max",
+      "rf_importance": 0.02310223968909212,
+      "mutual_info": 0.4059868440994374,
+      "combined_score": 0.5281366217939402,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Flow Packets/s",
+      "rf_importance": 0.02670754181223351,
+      "mutual_info": 0.3490043744439677,
+      "combined_score": 0.5240470183033059,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Flow IAT Mean",
+      "rf_importance": 0.025474470076982843,
+      "mutual_info": 0.3438065868296132,
+      "combined_score": 0.5076990074763021,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Subflow Bwd Bytes",
+      "rf_importance": 0.014251675510482361,
+      "mutual_info": 0.49142063528913926,
+      "combined_score": 0.49903247844101706,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Fwd IAT Total",
+      "rf_importance": 0.020521263881686198,
+      "mutual_info": 0.3970943134407654,
+      "combined_score": 0.4953466387593234,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Max Packet Length",
+      "rf_importance": 0.016306214123562004,
+      "mutual_info": 0.4429858630836503,
+      "combined_score": 0.4852269389606849,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Avg Fwd Segment Size",
+      "rf_importance": 0.020432872148242753,
+      "mutual_info": 0.3764388186692096,
+      "combined_score": 0.47959383001603373,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Fwd Header Length.1",
+      "rf_importance": 0.01860890615141426,
+      "mutual_info": 0.3973169726618062,
+      "combined_score": 0.47594775818222035,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Total Length of Bwd Packets",
+      "rf_importance": 0.011936131419453566,
+      "mutual_info": 0.4904355822706572,
+      "combined_score": 0.4746417477048769,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Avg Bwd Segment Size",
+      "rf_importance": 0.01099347517073903,
+      "mutual_info": 0.4843816851909457,
+      "combined_score": 0.4606485700870072,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Total Backward Packets",
+      "rf_importance": 0.02607830719896124,
+      "mutual_info": 0.2623544615656317,
+      "combined_score": 0.45532075742421774,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Fwd Header Length",
+      "rf_importance": 0.016121754035387202,
+      "mutual_info": 0.3977361443124354,
+      "combined_score": 0.450811344221575,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Flow IAT Std",
+      "rf_importance": 0.020537101958099307,
+      "mutual_info": 0.334308311024647,
+      "combined_score": 0.4503731878347571,
+      "is_core_traffic_feature": true
+    },
+    {
+      "feature": "Fwd Packets/s",
+      "rf_importance": 0.018697919440498145,
+      "mutual_info": 0.3560457596180855,
+      "combined_score": 0.4471892140531506,
+      "is_core_traffic_feature": false
+    },
+    {
+      "feature": "Fwd IAT Std",
+      "rf_importance": 0.019832533185275815,
+      "mutual_info": 0.33607665518441787,
+      "combined_score": 0.4444383203911776,
+      "is_core_traffic_feature": false
+    }
+  ]
+}
