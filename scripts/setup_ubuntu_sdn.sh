@@ -11,7 +11,7 @@ sudo systemctl start openvswitch-switch
 sudo ovs-vsctl show
 
 echo "[3/4] Creating Python virtual environment for Ryu/os-ken SDN & Inference..."
-python3 -m venv .venv-sdn
+python3 -m venv --system-site-packages .venv-sdn
 source .venv-sdn/bin/activate
 pip install --upgrade pip
 pip install -r requirements-sdn.txt
@@ -19,5 +19,6 @@ pip install -r requirements-sdn.txt
 echo "[4/4] Verification..."
 mn --version
 tshark --version | head -n 2
-python -c "import torch, sklearn, scapy; print('ML/Capture imports OK')"
+python -c "import torch, sklearn, scapy, mininet; print('ML/Capture/Mininet imports OK')"
+which ryu-manager || which osken-manager || true
 echo "Ubuntu SDN environment setup complete."

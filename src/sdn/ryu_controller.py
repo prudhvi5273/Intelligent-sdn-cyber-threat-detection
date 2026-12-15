@@ -203,6 +203,10 @@ class IDSSDNController(app_manager.RyuApp):
         attack_category = str(payload.get("attack_category", "Unknown"))
         confidence = float(payload.get("confidence", 0.0))
 
+        # For host-level PortScan sweeps, block attacker->target across all ports on that protocol
+        if "PORTSCAN" in attack_category.upper():
+            dst_port = 0
+
         # Safety guard: never globally block a protected target server acting as responder
         if src_ip in PROTECTED_IPS:
             msg = f"Rejected block request for protected server IP {src_ip} -> {dst_ip}"
