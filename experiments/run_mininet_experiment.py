@@ -37,6 +37,32 @@ def _check_ping_success(host, target_ip: str = "10.0.0.100", count: int = 3) -> 
     return "0% packet loss" in out or "100% packet loss" not in out
 
 
+def _summarize_phase_predictions(preds: list[dict]) -> dict:
+    classes: dict[str, int] = {}
+    inf_latencies = []
+    mit_latencies = []
+    mit_ok = 0
+    mit_fail = 0
+    for p in preds:
+        cls = str(p.get("predicted_class", "Unknown"))
+        classes[cls] = classes.get(cls, 0) + 1
+        inf_latencies.append(float(p.get("inference_latency_ms", 0.0)))
+        status = str(p.get("mitigation_status", ""))
+        if status in ("blocked", "already_blocked"):
+            mit_ok += 1
+            mit_latencies.append(float(p.get("mitigation_latency_ms", 0.0)))
+        elif status in ("failed", "rejected"):
+            mit_fail += 1
+    return {
+        "total_flows": len(preds),
+        "predicted_class_counts": classes,
+        "avg_inference_latency_ms": round(sum(inf_latencies) / max(len(inf_latencies), 1), 3),
+        "avg_mitigation_response_ms": round(sum(mit_latencies) / max(len(mit_latencies), 1), 3) if mit_latencies else 0.0,
+        "successful_mitigations": mit_ok,
+        "failed_mitigations": mit_fail,
+    }
+
+
 def run_experiment(controller_ip: str = "127.0.0.1", of_port: int = 6653) -> dict:
     client = MitigationClient(base_url=MITIGATION_BASE_URL)
     detector = ThreatDetector(mitigation_client=client, auto_mitigate=True)
@@ -73,6 +99,7 @@ def run_experiment(controller_ip: str = "127.0.0.1", of_port: int = 6653) -> dic
         results["normal_phase"] = {
             "pcap": summarize_pcap_stats(normal_pcap),
             "flows": len(normal_flows),
+            "summary": _summarize_phase_predictions(normal_preds),
             "predictions": normal_preds,
             "h1_http_before_ok": _check_http_reachability(h1),
         }
@@ -109,6 +136,7 @@ def run_experiment(controller_ip: str = "127.0.0.1", of_port: int = 6653) -> dic
         results["attack_and_mitigation_phase"] = {
             "pcap": summarize_pcap_stats(attack_pcap),
             "flows": len(attack_flows),
+            "summary": _summarize_phase_predictions(attack_preds),
             "predictions": attack_preds,
             "ryu_status": client.get_controller_status(),
             "h3_attacker_http_blocked": h3_blocked_http,

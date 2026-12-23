@@ -1,25 +1,30 @@
-"""Ryu OpenFlow 1.3 SDN Controller with automated REST-driven flow blocking/dropping.
+"""Ryu / OS-Ken OpenFlow 1.3 SDN Controller with automated REST-driven flow blocking/dropping.
 
-Supports both classic `ryu` (Python <= 3.11) and `os_ken` (maintained OpenFlow 1.3 fork on Python 3.12+).
-Run with:
+Supports both classic `ryu` (Python <= 3.11) and `os_ken` (OpenFlow 1.3 fork on Python 3.12+).
+Run directly on Python 3.12+ / OS-Ken:
+  python src/sdn/ryu_controller.py --wsapi-port 8080 --ofp-tcp-listen-port 6653
+Or with classic Ryu:
   ryu-manager src/sdn/ryu_controller.py --wsapi-port 8080 --ofp-tcp-listen-port 6653
-or:
-  osken-manager src/sdn/ryu_controller.py --wsapi-port 8080 --ofp-tcp-listen-port 6653
 """
 
 from __future__ import annotations
 
+import argparse
 import ipaddress
 import json
+import os
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+HAS_WSGI = False
 try:
     from ryu.app.wsgi import ControllerBase, Response, WSGIApplication, route
     from ryu.base import app_manager
@@ -27,19 +32,25 @@ try:
     from ryu.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, set_ev_cls
     from ryu.lib.packet import ethernet, ether_types, packet
     from ryu.ofproto import ofproto_v1_3
+    HAS_WSGI = True
 except ImportError:
-    from os_ken.app.wsgi import ControllerBase, Response, WSGIApplication, route
+    from os_ken import cfg as osken_cfg
     from os_ken.base import app_manager
     from os_ken.controller import ofp_event
     from os_ken.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, set_ev_cls
     from os_ken.lib.packet import ethernet, ether_types, packet
     from os_ken.ofproto import ofproto_v1_3
+    ControllerBase = object  # type: ignore[misc, assignment]
+    Response = None  # type: ignore[assignment]
+    WSGIApplication = None  # type: ignore[assignment]
 
 from src.config import (
     DEFAULT_DROP_HARD_TIMEOUT,
     DEFAULT_DROP_IDLE_TIMEOUT,
     DEFAULT_DROP_PRIORITY,
     PROTECTED_IPS,
+    RYU_OF_PORT,
+    RYU_REST_PORT,
 )
 from src.dashboard.telemetry_store import TelemetryStore
 from src.utils.logger import append_jsonl_event, get_logger
@@ -47,13 +58,14 @@ from src.utils.logger import append_jsonl_event, get_logger
 logger = get_logger("sdn.ryu_controller", log_filename="ryu_controller.log")
 
 CONTROLLER_INSTANCE_NAME = "ids_sdn_mitigation_app"
+_BaseSDNApp = getattr(app_manager, "RyuApp", None) or app_manager.OSKenApp
 
 
-class IDSSDNController(app_manager.RyuApp):
+class IDSSDNController(_BaseSDNApp):  # type: ignore[valid-type, misc]
     """OpenFlow 1.3 learning switch + automated IDS flow mitigation controller."""
 
     OFP_VERSIONS = [ofproto_v1_3.OFP_VERSION]
-    _CONTEXTS = {"wsgi": WSGIApplication}
+    _CONTEXTS = {"wsgi": WSGIApplication} if HAS_WSGI else {}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -64,10 +76,68 @@ class IDSSDNController(app_manager.RyuApp):
         self.mitigation_count: int = 0
         self.duplicate_skips: int = 0
         self.telemetry = TelemetryStore()
+        self._http_server: ThreadingHTTPServer | None = None
 
-        wsgi = kwargs["wsgi"]
-        wsgi.register(IDSMitigationRestController, {CONTROLLER_INSTANCE_NAME: self})
-        self._log_event("CONTROLLER_START", "Ryu OpenFlow 1.3 IDS Mitigation Controller initialized.")
+        if HAS_WSGI and "wsgi" in kwargs:
+            kwargs["wsgi"].register(IDSMitigationRestController, {CONTROLLER_INSTANCE_NAME: self})
+        else:
+            self._start_embedded_rest_server()
+
+        self._log_event("CONTROLLER_START", "OpenFlow 1.3 IDS Mitigation Controller initialized.")
+
+    def _start_embedded_rest_server(self) -> None:
+        """Start built-in REST server on RYU_REST_PORT when os-ken 5.0+ omits app.wsgi."""
+        controller = self
+        rest_port = int(os.getenv("RYU_REST_PORT", str(RYU_REST_PORT)))
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: Any) -> None:
+                logger.debug("REST " + fmt, *args)
+
+            def _send_json(self, code: int, data: Dict[str, Any]) -> None:
+                raw = json.dumps(data).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self) -> None:
+                if self.path == "/ids/status":
+                    self._send_json(200, controller.get_status_dict())
+                elif self.path == "/ids/blocked":
+                    self._send_json(200, controller.get_blocked_dict())
+                else:
+                    self._send_json(404, {"error": "Not found"})
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw_body = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    payload = json.loads(raw_body.decode("utf-8"))
+                except ValueError:
+                    self._send_json(400, {"error": "Invalid JSON"})
+                    return
+
+                if self.path == "/ids/mitigate":
+                    code, body = controller.handle_mitigate_request(payload)
+                    self._send_json(code, body)
+                elif self.path == "/ids/unblock":
+                    code, body = controller.handle_unblock_request(payload)
+                    self._send_json(code, body)
+                else:
+                    self._send_json(404, {"error": "Not found"})
+
+        self._http_server = ThreadingHTTPServer(("0.0.0.0", rest_port), _Handler)
+        thread = threading.Thread(target=self._http_server.serve_forever, daemon=True)
+        thread.start()
+        self._log_event("REST_API_READY", f"Embedded mitigation REST API listening on 0.0.0.0:{rest_port}")
+
+    def close(self) -> None:
+        if self._http_server is not None:
+            self._http_server.shutdown()
+            self._http_server.server_close()
+        super().close()
 
     def _log_event(self, event_type: str, message: str) -> None:
         logger.info("[%s] %s", event_type, message)
@@ -284,69 +354,94 @@ class IDSSDNController(app_manager.RyuApp):
         self._log_event("FLOW_UNBLOCKED", f"Removed OpenFlow DROP rule for {block_key}")
         return {"status": "unblocked", "removed": removed is not None}
 
-
-class IDSMitigationRestController(ControllerBase):
-    """REST endpoints exposed by Ryu for IDS detection integration and status inspection."""
-
-    def __init__(self, req: Any, link: Any, data: Dict[str, Any], **config: Any) -> None:
-        super().__init__(req, link, data, **config)
-        self.controller: IDSSDNController = data[CONTROLLER_INSTANCE_NAME]
-
-    @route("ids", "/ids/status", methods=["GET"])
-    def get_status(self, req: Any, **kwargs: Any) -> Response:
-        self.controller._prune_expired_blocks()
-        body = {
-            "controller": "Ryu OpenFlow 1.3",
-            "connected_dpids": sorted(self.controller.datapaths.keys()),
-            "packet_in_count": self.controller.packet_in_count,
-            "mitigation_count": self.controller.mitigation_count,
-            "duplicate_skips": self.controller.duplicate_skips,
-            "active_blocked_count": len(self.controller.active_blocks),
-            "active_blocks": list(self.controller.active_blocks.values()),
+    def get_status_dict(self) -> Dict[str, Any]:
+        self._prune_expired_blocks()
+        return {
+            "controller": "Ryu/OS-Ken OpenFlow 1.3",
+            "connected_dpids": sorted(self.datapaths.keys()),
+            "packet_in_count": self.packet_in_count,
+            "mitigation_count": self.mitigation_count,
+            "duplicate_skips": self.duplicate_skips,
+            "active_blocked_count": len(self.active_blocks),
+            "active_blocks": list(self.active_blocks.values()),
         }
-        return Response(content_type="application/json", body=json.dumps(body))
 
-    @route("ids", "/ids/blocked", methods=["GET"])
-    def get_blocked(self, req: Any, **kwargs: Any) -> Response:
-        self.controller._prune_expired_blocks()
-        return Response(
-            content_type="application/json",
-            body=json.dumps({"blocked_flows": list(self.controller.active_blocks.values())}),
-        )
+    def get_blocked_dict(self) -> Dict[str, Any]:
+        self._prune_expired_blocks()
+        return {"blocked_flows": list(self.active_blocks.values())}
 
-    @route("ids", "/ids/mitigate", methods=["POST"])
-    def post_mitigate(self, req: Any, **kwargs: Any) -> Response:
-        try:
-            payload = req.json if req.body else {}
-        except ValueError:
-            return Response(status=400, content_type="application/json", body=json.dumps({"error": "Invalid JSON"}))
-
+    def handle_mitigate_request(self, payload: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
         required = ("src_ip", "dst_ip", "attack_category")
         missing = [k for k in required if k not in payload]
         if missing:
-            return Response(
-                status=400,
-                content_type="application/json",
-                body=json.dumps({"error": f"Missing required fields: {missing}"}),
-            )
-
+            return 400, {"error": f"Missing required fields: {missing}"}
         try:
-            result = self.controller.install_drop_rule(payload)
+            result = self.install_drop_rule(payload)
             status_code = 200 if result["status"] in ("blocked", "already_blocked") else 400
-            return Response(status=status_code, content_type="application/json", body=json.dumps(result))
+            return status_code, result
         except Exception as exc:
-            return Response(status=400, content_type="application/json", body=json.dumps({"error": str(exc)}))
+            return 400, {"error": str(exc)}
 
-    @route("ids", "/ids/unblock", methods=["POST"])
-    def post_unblock(self, req: Any, **kwargs: Any) -> Response:
+    def handle_unblock_request(self, payload: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
         try:
-            payload = req.json if req.body else {}
-            res = self.controller.remove_drop_rule(
+            res = self.remove_drop_rule(
                 src_ip=str(payload["src_ip"]),
                 dst_ip=str(payload["dst_ip"]),
                 protocol=str(payload.get("protocol", "TCP")),
                 dst_port=int(payload.get("dst_port", 0)),
             )
-            return Response(status=200, content_type="application/json", body=json.dumps(res))
+            return 200, res
         except Exception as exc:
-            return Response(status=400, content_type="application/json", body=json.dumps({"error": str(exc)}))
+            return 400, {"error": str(exc)}
+
+
+if HAS_WSGI:
+
+    class IDSMitigationRestController(ControllerBase):
+        """REST endpoints exposed by classic Ryu WSGI for IDS integration."""
+
+        def __init__(self, req: Any, link: Any, data: Dict[str, Any], **config: Any) -> None:
+            super().__init__(req, link, data, **config)
+            self.controller: IDSSDNController = data[CONTROLLER_INSTANCE_NAME]
+
+        @route("ids", "/ids/status", methods=["GET"])
+        def get_status(self, req: Any, **kwargs: Any) -> Response:
+            return Response(content_type="application/json", body=json.dumps(self.controller.get_status_dict()))
+
+        @route("ids", "/ids/blocked", methods=["GET"])
+        def get_blocked(self, req: Any, **kwargs: Any) -> Response:
+            return Response(content_type="application/json", body=json.dumps(self.controller.get_blocked_dict()))
+
+        @route("ids", "/ids/mitigate", methods=["POST"])
+        def post_mitigate(self, req: Any, **kwargs: Any) -> Response:
+            try:
+                payload = req.json if req.body else {}
+            except ValueError:
+                return Response(status=400, content_type="application/json", body=json.dumps({"error": "Invalid JSON"}))
+            code, body = self.controller.handle_mitigate_request(payload)
+            return Response(status=code, content_type="application/json", body=json.dumps(body))
+
+        @route("ids", "/ids/unblock", methods=["POST"])
+        def post_unblock(self, req: Any, **kwargs: Any) -> Response:
+            try:
+                payload = req.json if req.body else {}
+            except ValueError:
+                return Response(status=400, content_type="application/json", body=json.dumps({"error": "Invalid JSON"}))
+            code, body = self.controller.handle_unblock_request(payload)
+            return Response(status=code, content_type="application/json", body=json.dumps(body))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Start OpenFlow 1.3 IDS Mitigation Controller")
+    parser.add_argument("--wsapi-port", type=int, default=RYU_REST_PORT)
+    parser.add_argument("--ofp-tcp-listen-port", type=int, default=RYU_OF_PORT)
+    args = parser.parse_args()
+
+    os.environ["RYU_REST_PORT"] = str(args.wsapi_port)
+    if not HAS_WSGI:
+        osken_cfg.CONF.ofp_tcp_listen_port = args.ofp_tcp_listen_port
+    app_manager.AppManager.run_apps(["src.sdn.ryu_controller"])
+
+
+if __name__ == "__main__":
+    main()
