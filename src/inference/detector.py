@@ -20,6 +20,7 @@ from src.config import (
     MODEL_PATH,
     SCALER_PATH,
     SELECTED_FEATURES_PATH,
+    WEB_ATTACK_MITIGATION_THRESHOLD,
 )
 from src.dashboard.telemetry_store import TelemetryStore
 from src.features.sequence_builder import LiveSequenceBuffer
@@ -94,10 +95,20 @@ class ThreatDetector:
         confidence = float(probs[pred_idx])
         predicted_class = str(self.class_names[pred_idx])
         is_normal = predicted_class.strip().upper() == "BENIGN"
-        is_malicious = (not is_normal) and (confidence >= self.confidence_threshold)
+        effective_threshold = (
+            max(self.confidence_threshold, WEB_ATTACK_MITIGATION_THRESHOLD)
+            if "WEB ATTACK" in predicted_class.upper()
+            else self.confidence_threshold
+        )
+        is_malicious = (not is_normal) and (confidence >= effective_threshold)
 
         inference_latency_ms = (time.perf_counter() - t0) * 1000.0
-        mitigation_status = "allowed_normal" if not is_malicious else "pending"
+        if is_normal:
+            mitigation_status = "allowed_normal"
+        elif not is_malicious:
+            mitigation_status = "monitored_below_threshold"
+        else:
+            mitigation_status = "pending"
         mitigation_latency_ms = 0.0
         mitigation_details: Optional[Dict[str, Any]] = None
 

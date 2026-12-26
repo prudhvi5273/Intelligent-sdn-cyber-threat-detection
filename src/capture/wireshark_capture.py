@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import csv
+import os
 import shutil
+import signal
 import subprocess
+import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +29,17 @@ def find_tshark_binary() -> str:
     if win_default.exists():
         return str(win_default)
     raise FileNotFoundError("tshark executable not found in PATH or C:\\Program Files\\Wireshark\\tshark.exe")
+
+
+def find_dumpcap_binary() -> Optional[str]:
+    """Locate Wireshark's dumpcap capture engine (avoids slow tshark extcap probing)."""
+    found = shutil.which("dumpcap")
+    if found:
+        return found
+    win_default = Path(r"C:\Program Files\Wireshark\dumpcap.exe")
+    if win_default.exists():
+        return str(win_default)
+    return None
 
 
 @dataclass
@@ -69,17 +84,104 @@ def capture_pcap(
     return output_pcap
 
 
+def _build_capture_cmd(interface: str, target_pcap: Path, bpf_filter: str) -> List[str]:
+    dumpcap_bin = find_dumpcap_binary()
+    if dumpcap_bin:
+        return [dumpcap_bin, "-i", interface, "-P", "-f", bpf_filter, "-w", str(target_pcap)]
+    tcpdump_bin = shutil.which("tcpdump")
+    if tcpdump_bin:
+        return [tcpdump_bin, "-i", interface, "-U", "-w", str(target_pcap), bpf_filter]
+    tshark_bin = find_tshark_binary()
+    return [tshark_bin, "-i", interface, "-F", "pcap", "-f", bpf_filter, "-w", str(target_pcap)]
+
+
 def start_background_capture(
     interface: str,
     output_pcap: Path,
     bpf_filter: str = "ip",
+    startup_timeout_sec: float = 8.0,
 ) -> subprocess.Popen:
-    """Start non-blocking tshark capture process; caller terminates it when test concludes."""
-    tshark_bin = find_tshark_binary()
+    """Start non-blocking Wireshark capture into a staging temp path, then flush into output_pcap.
+
+    Using a process-owned staging directory avoids permission-denied errors when dumpcap
+    writes under a group-restricted project folder (without resorting to chmod 777).
+    """
     output_pcap.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [tshark_bin, "-i", interface, "-f", bpf_filter, "-w", str(output_pcap)]
-    logger.info("Launching background tshark on %s -> %s", interface, output_pcap)
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if output_pcap.exists():
+        output_pcap.unlink()
+
+    stage_dir = Path(tempfile.mkdtemp(prefix="sdn_cap_"))
+    stage_dir.chmod(0o755)
+    stage_pcap = stage_dir / output_pcap.name
+
+    cmd = _build_capture_cmd(interface, stage_pcap, bpf_filter)
+    logger.info("Launching background capture on %s -> %s (staging: %s)", interface, output_pcap, stage_pcap)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc._capture_stage_dir = stage_dir  # type: ignore[attr-defined]
+    proc._capture_stage_pcap = stage_pcap  # type: ignore[attr-defined]
+
+    deadline = time.monotonic() + startup_timeout_sec
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            err = proc.stderr.read() if proc.stderr else ""
+            # Fallback to tcpdump if dumpcap fails due to permissions/capabilities
+            tcpdump_bin = shutil.which("tcpdump")
+            if tcpdump_bin and "dumpcap" in cmd[0]:
+                logger.warning("dumpcap exited (%s); retrying with tcpdump.", err.strip())
+                fb_cmd = [tcpdump_bin, "-i", interface, "-U", "-w", str(stage_pcap), bpf_filter]
+                proc = subprocess.Popen(fb_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                proc._capture_stage_dir = stage_dir  # type: ignore[attr-defined]
+                proc._capture_stage_pcap = stage_pcap  # type: ignore[attr-defined]
+                deadline = time.monotonic() + startup_timeout_sec
+                cmd = fb_cmd
+                continue
+            raise RuntimeError(f"Capture exited prematurely (code={proc.returncode}): {err.strip()}")
+        if stage_pcap.exists():
+            time.sleep(0.25)
+            return proc
+        time.sleep(0.15)
+
+    logger.warning("Capture file %s did not appear within %.1fs; proceeding cautiously.", stage_pcap, startup_timeout_sec)
+    return proc
+
+
+def stop_background_capture(proc: subprocess.Popen, output_pcap: Path, timeout_sec: float = 5.0) -> None:
+    """Gracefully stop capture via SIGINT, move PCAP to output_pcap with 0644 perms, and clean staging."""
+    stage_dir: Optional[Path] = getattr(proc, "_capture_stage_dir", None)
+    stage_pcap: Path = getattr(proc, "_capture_stage_pcap", output_pcap)
+
+    if proc.poll() is None:
+        try:
+            proc.send_signal(signal.SIGINT)
+            proc.wait(timeout=timeout_sec)
+        except Exception:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+    if not stage_pcap.exists() or stage_pcap.stat().st_size == 0:
+        err = proc.stderr.read() if proc.stderr else ""
+        raise RuntimeError(f"Captured PCAP missing or empty at {stage_pcap}. stderr={err.strip()}")
+
+    if stage_pcap != output_pcap:
+        output_pcap.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(stage_pcap, output_pcap)
+        output_pcap.chmod(0o644)
+        sudo_uid = os.getenv("SUDO_UID")
+        sudo_gid = os.getenv("SUDO_GID")
+        if sudo_uid and sudo_gid:
+            try:
+                os.chown(output_pcap, int(sudo_uid), int(sudo_gid))
+            except OSError:
+                pass
+
+    if stage_dir and stage_dir.exists():
+        shutil.rmtree(stage_dir, ignore_errors=True)
+
+    logger.info("Stopped capture cleanly -> %s (%d bytes)", output_pcap, output_pcap.stat().st_size)
 
 
 def inspect_pcap_packets(pcap_path: Path, limit: int = 5000) -> List[PacketSummary]:

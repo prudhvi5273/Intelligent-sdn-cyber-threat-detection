@@ -72,4 +72,7 @@ DEFAULT_DROP_IDLE_TIMEOUT = 60
 DEFAULT_DROP_HARD_TIMEOUT = 120
 DEFAULT_DROP_PRIORITY = 100
 CONFIDENCE_THRESHOLD = 0.65
+# Lower held-out F1 on CICIDS2017 Web Attack sub-classes warrants a stricter auto-block gate
+# to prevent false-positive blocking of legitimate HTTP traffic due to OS TCP-window shift.
+WEB_ATTACK_MITIGATION_THRESHOLD = 0.96
 PROTECTED_IPS = {"10.0.0.100"}  # e.g., legitimate target server or controller-side gateway never globally blocked

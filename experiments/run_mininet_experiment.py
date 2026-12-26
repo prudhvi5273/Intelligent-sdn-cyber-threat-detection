@@ -17,7 +17,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.capture.flow_extractor import extract_flows_from_pcap
-from src.capture.wireshark_capture import start_background_capture, summarize_pcap_stats
+from src.capture.wireshark_capture import (
+    start_background_capture,
+    stop_background_capture,
+    summarize_pcap_stats,
+)
 from src.config import MITIGATION_BASE_URL, PCAP_DIR, REPORTS_DIR
 from src.inference.detector import ThreatDetector
 from src.sdn.mininet_topology import create_network, verify_connectivity
@@ -27,9 +31,35 @@ from src.utils.logger import get_logger
 logger = get_logger("experiments.mininet")
 
 
-def _check_http_reachability(host, target_ip: str = "10.0.0.100", port: int = 8081) -> bool:
-    out = host.cmd(f"curl -s -o /dev/null -w '%{{http_code}}' --max-time 3 http://{target_ip}:{port}/")
+def _check_http_reachability(host, target_ip: str = "10.0.0.100", port: int = 80) -> bool:
+    out = host.cmd(
+        f"curl -s -o /dev/null -w '%{{http_code}}' --connect-timeout 2 --max-time 3 http://{target_ip}:{port}/"
+    )
     return out.strip() == "200"
+
+
+def _wait_for_controller_switches(
+    client: MitigationClient,
+    expected_dpids: tuple[int, ...] = (1, 2, 3),
+    timeout_sec: float = 15.0,
+) -> dict:
+    """Wait until the OS-Ken/Ryu controller is reachable and all expected OVS switches connect."""
+    deadline = time.monotonic() + timeout_sec
+    last_status = None
+    expected = sorted(expected_dpids)
+    while time.monotonic() < deadline:
+        status = client.get_controller_status()
+        if status is not None:
+            last_status = status
+            dpids = sorted(status.get("connected_dpids", []))
+            if dpids == expected:
+                logger.info("All expected OVS switches connected: %s", dpids)
+                return status
+        time.sleep(0.5)
+    raise RuntimeError(
+        f"Controller did not report connected_dpids={expected} within {timeout_sec:.0f}s. "
+        f"Last status={last_status}"
+    )
 
 
 def _check_ping_success(host, target_ip: str = "10.0.0.100", count: int = 3) -> bool:
@@ -65,34 +95,60 @@ def _summarize_phase_predictions(preds: list[dict]) -> dict:
 
 def run_experiment(controller_ip: str = "127.0.0.1", of_port: int = 6653) -> dict:
     client = MitigationClient(base_url=MITIGATION_BASE_URL)
-    detector = ThreatDetector(mitigation_client=client, auto_mitigate=True)
+    if client.get_controller_status() is None:
+        raise RuntimeError(
+            f"OS-Ken/Ryu controller REST API unreachable at {MITIGATION_BASE_URL}. "
+            "Start src/sdn/ryu_controller.py before running this experiment."
+        )
 
+    detector = ThreatDetector(mitigation_client=client, auto_mitigate=True)
     net = create_network(controller_ip=controller_ip, controller_port=of_port)
     results = {}
+    cap_proc = None
+    h4 = None
     try:
+        ctrl_status = _wait_for_controller_switches(client, expected_dpids=(1, 2, 3), timeout_sec=15.0)
+        results["initial_controller_status"] = ctrl_status
+
         ok, loss = verify_connectivity(net)
         results["baseline_connectivity_ok"] = ok
         results["baseline_ping_loss_pct"] = loss
+        if not ok:
+            raise RuntimeError(
+                f"Baseline Mininet connectivity failed (packet_loss={loss:.1f}%). "
+                "Aborting before HTTP traffic to prevent hanging."
+            )
 
         h1 = net.get("h1")
         h2 = net.get("h2")
         h3 = net.get("h3")
         h4 = net.get("h4")
+        s1 = net.get("s1")
+        conns = h4.connectionsTo(s1)
+        capture_iface = conns[0][1].name if conns else "s1-eth1"
+        logger.info("Capturing Mininet traffic on interface %s (h4 <-> s1)", capture_iface)
 
-        # Start legitimate HTTP server on h4:8081
-        h4.cmd("python3 -m http.server 8081 >/tmp/h4_http.log 2>&1 &")
-        time.sleep(1.5)
+        # Start legitimate HTTP server on h4:80 and verify it responds 200 locally
+        h4.cmd("pkill -f 'http.server 80' 2>/dev/null || true")
+        h4.cmd("python3 -m http.server 80 >/tmp/h4_http.log 2>&1 &")
+        server_ready = False
+        for _ in range(10):
+            if _check_http_reachability(h4, target_ip="127.0.0.1", port=80):
+                server_ready = True
+                break
+            time.sleep(0.5)
+        if not server_ready:
+            raise RuntimeError("HTTP server on h4 (10.0.0.100:80) failed to become ready.")
 
         # Phase 1: Normal traffic capture on s1-eth1 (facing h4)
         normal_pcap = PCAP_DIR / "exp_normal_traffic.pcap"
-        cap_proc = start_background_capture("s1-eth1", normal_pcap)
-        time.sleep(1.0)
+        cap_proc = start_background_capture(capture_iface, normal_pcap)
         for _ in range(6):
-            h1.cmd("curl -s http://10.0.0.100:8081/ >/dev/null")
-            h2.cmd("ping -c 2 -i 0.2 10.0.0.100 >/dev/null")
+            h1.cmd("curl -s --connect-timeout 2 --max-time 3 http://10.0.0.100:80/ >/dev/null || true")
+            h2.cmd("ping -c 2 -W 1 -i 0.2 10.0.0.100 >/dev/null || true")
             time.sleep(0.3)
-        cap_proc.terminate()
-        cap_proc.wait(timeout=5)
+        stop_background_capture(cap_proc, normal_pcap)
+        cap_proc = None
 
         normal_flows = extract_flows_from_pcap(normal_pcap)
         normal_preds = detector.evaluate_flows(normal_flows)
@@ -101,37 +157,54 @@ def run_experiment(controller_ip: str = "127.0.0.1", of_port: int = 6653) -> dic
             "flows": len(normal_flows),
             "summary": _summarize_phase_predictions(normal_preds),
             "predictions": normal_preds,
-            "h1_http_before_ok": _check_http_reachability(h1),
+            "h1_http_before_ok": _check_http_reachability(h1, port=80),
         }
 
-        # Phase 2: Controlled attack test traffic from h3 -> h4 (SYN/port-probe burst inside isolated Mininet)
+        # Phase 2: Controlled attack test traffic from h3 -> h4 (PortScan + SYN burst inside isolated Mininet)
         attack_pcap = PCAP_DIR / "exp_attack_traffic.pcap"
-        cap_proc = start_background_capture("s1-eth1", attack_pcap)
-        time.sleep(1.0)
-        # Generate controlled multi-port/high-rate TCP SYN burst from h3 -> h4
+        cap_proc = start_background_capture(capture_iface, attack_pcap)
         h3.cmd(
             "python3 -c \"import socket,time; "
             "[ (lambda s: (s.setblocking(False), s.connect_ex(('10.0.0.100', p)), s.close()))(socket.socket()) "
-            "for p in list(range(8000,8120))*3 ]; time.sleep(0.5)\""
+            "for p in list(range(20, 140))*3 ]; time.sleep(0.6)\""
         )
-        time.sleep(2.0)
-        cap_proc.terminate()
-        cap_proc.wait(timeout=5)
+        time.sleep(1.5)
+        stop_background_capture(cap_proc, attack_pcap)
+        cap_proc = None
 
         attack_flows = extract_flows_from_pcap(attack_pcap)
         attack_preds = detector.evaluate_flows(attack_flows)
 
-        # Verify post-mitigation isolation vs legitimate continuity
+        # Verify post-mitigation isolation vs legitimate continuity FIRST so drop rules match real packets
         time.sleep(1.0)
-        ovs_flows = subprocess.run(
-            ["ovs-ofctl", "-O", "OpenFlow13", "dump-flows", "s1"],
-            capture_output=True,
-            text=True,
-        ).stdout
-
-        h3_blocked_http = not _check_http_reachability(h3)
-        h1_normal_ok = _check_http_reachability(h1)
+        h3_blocked_http = not _check_http_reachability(h3, port=80)
+        h1_normal_ok = _check_http_reachability(h1, port=80)
         h2_normal_ok = _check_ping_success(h2)
+
+        # Dump OpenFlow tables from ALL switches (s1, s2, s3) because edge switch s3 drops h3 traffic
+        # before it ever traverses the core link to s1.
+        ovs_flows_by_switch = {}
+        drop_packets_by_switch = {}
+        drop_packets_total = 0
+        for sw in ("s1", "s2", "s3"):
+            sw_out = subprocess.run(
+                ["ovs-ofctl", "-O", "OpenFlow13", "dump-flows", sw],
+                capture_output=True,
+                text=True,
+            ).stdout
+            ovs_flows_by_switch[sw] = sw_out
+            sw_drop = 0
+            for line in sw_out.splitlines():
+                if "actions=drop" in line and "nw_src=10.0.0.3" in line:
+                    for token in line.replace(",", " ").split():
+                        if token.startswith("n_packets="):
+                            try:
+                                sw_drop += int(token.split("=", 1)[1])
+                            except ValueError:
+                                pass
+            drop_packets_by_switch[sw] = sw_drop
+            drop_packets_total += sw_drop
+        ovs_flows = ovs_flows_by_switch["s1"]
 
         results["attack_and_mitigation_phase"] = {
             "pcap": summarize_pcap_stats(attack_pcap),
@@ -142,15 +215,33 @@ def run_experiment(controller_ip: str = "127.0.0.1", of_port: int = 6653) -> dic
             "h3_attacker_http_blocked": h3_blocked_http,
             "h1_normal_http_continues": h1_normal_ok,
             "h2_normal_ping_continues": h2_normal_ok,
+            "attacker_drop_rule_packets": drop_packets_total,
+            "attacker_drop_rule_packets_by_switch": drop_packets_by_switch,
             "ovs_s1_flows": ovs_flows,
+            "ovs_flows_by_switch": ovs_flows_by_switch,
         }
 
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         out_path = REPORTS_DIR / "mininet_e2e_experiment.json"
         out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        out_path.chmod(0o644)
         logger.info("Saved end-to-end Mininet experiment report to %s", out_path)
     finally:
-        net.stop()
+        if cap_proc is not None:
+            try:
+                cap_proc.terminate()
+                cap_proc.wait(timeout=3)
+            except Exception:
+                pass
+        if h4 is not None:
+            try:
+                h4.cmd("pkill -f 'http.server 80' 2>/dev/null || true")
+            except Exception:
+                pass
+        try:
+            net.stop()
+        except (AssertionError, Exception) as exc:
+            logger.warning("Mininet cleanup warning (ignored safely): %s", exc)
 
     return results
 

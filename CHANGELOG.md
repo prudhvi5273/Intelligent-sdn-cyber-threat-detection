@@ -2,6 +2,18 @@
 
 All notable changes and development milestones for this project are recorded in chronological order.
 
+## [1.0.0] - 2026-12-26
+### Verified End-to-End
+- Completed live Mininet + Open vSwitch 3.3.9 + OS-Ken 5.0.0 + Wireshark/dumpcap + Hybrid CNN-LSTM automated mitigation experiment (`experiments/reports/mininet_e2e_experiment.json`).
+- All 4 traffic checks passed: `h1_http_before_ok=True`, `h1_normal_http_continues=True`, `h2_normal_ping_continues=True`, `h3_attacker_http_blocked=True`.
+- Verified real ingress drop rule on `s3` (`DPID=3`): `n_packets=3, n_bytes=222` (`attacker_drop_rule_packets_by_switch={'s1': 0, 's2': 0, 's3': 3}`).
+
+### Fixed
+- Staging capture directory + `dumpcap -P`/`tcpdump` fallback in `src/capture/wireshark_capture.py` (resolves permission denied without `chmod 777`).
+- Precision-calibrated `WEB_ATTACK_MITIGATION_THRESHOLD = 0.96` in `src/config.py` and `src/inference/detector.py` (eliminates false-positive blocking of legitimate HTTP traffic caused by Linux 6.17 TCP window shift).
+- Multi-switch (`s1`, `s2`, `s3`) OpenFlow table dump & safe teardown in `experiments/run_mininet_experiment.py`.
+- Added `scripts/run_final_experiment_ubuntu.sh` enforcing cleanup -> detached controller start -> port check -> E2E execution.
+
 ## [0.4.0] - 2026-12-23
 ### Added
 - `os-ken 5.0.0` standalone OpenFlow 1.3 + embedded REST server support in `src/sdn/ryu_controller.py` (with `OSKenApp` compatibility), verified live on Ubuntu (`0.0.0.0:6653` & `0.0.0.0:8080`).

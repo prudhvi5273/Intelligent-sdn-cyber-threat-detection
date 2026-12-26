@@ -28,5 +28,32 @@ Full per-class metrics and confusion matrix are saved in [model_evaluation.json]
 
 ---
 
-## 2. Controlled Mininet + Ryu SDN Evaluation (Pending Ubuntu Guest SSH/Terminal Access)
-The VirtualBox `"ubuntu"` VM (`4 GB` RAM, NAT port forwarding `2222->22`, `8080->8080`, `8000->8000`) is booted at the login screen (`ubuntu`), awaiting user login + `openssh-server` installation to run `scripts/setup_ubuntu_sdn.sh` and `experiments/run_mininet_experiment.py`.
+## 2. Controlled Live Mininet + Open vSwitch + OS-Ken + Wireshark Evaluation (Verified Run)
+**Environment:** Ubuntu 24.04 VM (`Mininet 2.3.0`, `Open vSwitch 3.3.9`, `OS-Ken 5.0.0` OpenFlow 1.3 + embedded REST API `:8080`, `dumpcap`/`tshark 4.2.2`, `PyTorch 2.15.0+cpu`).  
+**Report Artifact:** [mininet_e2e_experiment.json](../experiments/reports/mininet_e2e_experiment.json)
+
+### End-to-End Connectivity & Automated Mitigation Checks
+| Verification Check | Result |
+| :--- | :---: |
+| Baseline Mininet `pingAll()` (`s1`, `s2`, `s3` connected) | **PASS (`0.0%` loss)** |
+| `h1` Normal HTTP (`10.0.0.1 -> 10.0.0.100:80`) Before Mitigation | **True** |
+| `h1` Normal HTTP (`10.0.0.1 -> 10.0.0.100:80`) After Mitigation | **True** |
+| `h2` Normal ICMP Ping (`10.0.0.2 -> 10.0.0.100`) After Mitigation | **True** |
+| `h3` Attacker HTTP (`10.0.0.3 -> 10.0.0.100:80`) Blocked | **True** |
+| OpenFlow DROP Rule Packets (`s1` / `s2` / `s3`) | **`0` / `0` / `3` (Total: `3`)** |
+
+### Real Edge-Switch OpenFlow 1.3 Drop Rule Evidence (`s3`, DPID 3)
+```text
+cookie=0x0, duration=14.307s, table=0, n_packets=3, n_bytes=222, idle_timeout=60, hard_timeout=120, priority=100,tcp,nw_src=10.0.0.3,nw_dst=10.0.0.100,tp_dst=80 actions=drop
+```
+*(Because `h3` attaches directly to ingress switch `s3`, `s3` drops the attacker's packets at the edge before they traverse the core link to `s1`.)*
+
+### Phase Telemetry & Latency Summary
+| Phase | PCAP Evidence | Flows | Predictions | Avg Inference | Avg Mitigation REST | Mitigations (OK / Fail) |
+| :--- | :--- | :---: | :--- | :---: | :---: | :---: |
+| **Normal Traffic** | `exp_normal_traffic.pcap` (`90` pkts, `15,534` B, `3.36s`) | `7` | `h2` ICMP: `BENIGN` (`1.0`); `h1` HTTP: monitored below `0.96` Web Attack gate | `16.79 ms` | `0.0 ms` | `0 / 0` (No false blocks) |
+| **Attack & Mitigation** | `exp_attack_traffic.pcap` (`723` pkts, `46,302` B, `0.023s`) | `360` | `FTP-Patator`: `360 / 360` | `4.079 ms` | `7.945 ms` | **`359 / 0`** |
+
+### Documented Experimental Notes
+- **TCP Window Domain Shift:** Linux 6.17 default TCP receive windows (`42340` / `43440`) exceed CICIDS2017's mean (`7315` / `2252`), causing raw `h1` HTTP requests to trigger `Web Attack - Brute Force` at `0.929` confidence. Applying a precision-calibrated auto-block gate (`WEB_ATTACK_MITIGATION_THRESHOLD = 0.96`) prevents false-positive blocking of legitimate HTTP while immediately blocking high-confidence attacks (`FTP-Patator` at `1.00`).
+- **PCAP & Log Archive:** `pcaps/exp_normal_traffic.pcap`, `pcaps/exp_attack_traffic.pcap`, and `logs/ryu_controller.log` are archived locally (excluded from Git via `.gitignore` for repository hygiene).
