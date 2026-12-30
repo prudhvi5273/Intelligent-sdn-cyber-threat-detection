@@ -366,7 +366,7 @@ def index() -> HTMLResponse:
     function fmtTime(ts) {
       if (!ts) return '';
       const raw = String(ts).trim();
-      const normalized = (raw.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(raw)) ? raw : (raw + 'Z');
+      const normalized = (raw.endsWith('Z') || /[+-]\\d{2}:\\d{2}$/.test(raw)) ? raw : (raw + 'Z');
       const dt = new Date(normalized);
       if (Number.isNaN(dt.getTime())) return raw.slice(11, 19);
       return dt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
