@@ -24,18 +24,23 @@ data/processed/*
 *.npy
 *.npz
 
-# Model weights & large pickles (or track metadata JSONs; ignore heavy binaries)
+# Model weights & large pickles (keep production 1.47MB checkpoint + scaler/encoder for deployment)
 artifacts/*.pt
 artifacts/*.pth
 artifacts/*.onnx
 artifacts/*.joblib
 artifacts/*.pkl
 !artifacts/.gitkeep
+!artifacts/cnn_lstm_model.pt
+!artifacts/feature_scaler.joblib
+!artifacts/label_encoder.joblib
 
-# Packet captures & runtime logs
+# Packet captures & runtime logs (keep small reference experiment PCAPs for demo/deploy)
 pcaps/*.pcap
 pcaps/*.pcapng
 !pcaps/.gitkeep
+!pcaps/exp_normal_traffic.pcap
+!pcaps/exp_attack_traffic.pcap
 logs/*.log
 logs/*.jsonl
 logs/*.db

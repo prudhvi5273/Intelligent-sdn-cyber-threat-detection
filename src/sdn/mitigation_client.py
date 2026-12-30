@@ -92,7 +92,7 @@ class MitigationClient:
         return result
 
     def get_controller_status(self) -> Optional[Dict[str, Any]]:
-        """Query live Ryu controller status and active OpenFlow blocks."""
+        """Query live Ryu/Windows SDN controller status and active OpenFlow blocks."""
         try:
             resp = requests.get(f"{self.base_url}/ids/status", timeout=self.timeout_sec)
             if resp.ok:
@@ -100,3 +100,20 @@ class MitigationClient:
         except requests.RequestException:
             return None
         return None
+
+    def unblock_flow(self, src_ip: str, dst_ip: str, protocol: str = "TCP", dst_port: int = 0) -> Dict[str, Any]:
+        """Request removal of an active DROP rule from the SDN controller."""
+        try:
+            resp = requests.post(
+                f"{self.base_url}/ids/unblock",
+                json={
+                    "src_ip": src_ip,
+                    "dst_ip": dst_ip,
+                    "protocol": protocol.upper(),
+                    "dst_port": int(dst_port),
+                },
+                timeout=self.timeout_sec,
+            )
+            return resp.json()
+        except requests.RequestException as exc:
+            return {"status": "failed", "error": str(exc)}

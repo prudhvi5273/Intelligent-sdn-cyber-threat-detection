@@ -144,6 +144,32 @@ def test_validate_flow_alert_and_dashboard_endpoints() -> None:
     assert client.get("/api/overview").status_code == 200
     assert client.get("/api/detections").status_code == 200
     assert client.get("/api/mitigations").status_code == 200
+    assert client.get("/api/interfaces").status_code == 200
+
+
+def test_windows_sdn_controller_and_demo_endpoints() -> None:
+    from src.sdn.windows_controller import WindowsSDNController
+
+    ctrl = WindowsSDNController()
+    res = ctrl.install_drop_rule(
+        {
+            "src_ip": "10.0.0.3",
+            "dst_ip": "10.0.0.100",
+            "dst_port": 80,
+            "protocol": "TCP",
+            "attack_category": "FTP-Patator",
+            "confidence": 0.99,
+        }
+    )
+    assert res["status"] == "blocked"
+    assert ctrl.get_status_dict()["active_blocked_count"] == 1
+    unblock = ctrl.remove_drop_rule("10.0.0.3", "10.0.0.100", "TCP", 80)
+    assert unblock["removed"] is True
+
+    with TestClient(app) as client:
+        assert client.get("/api/overview").status_code == 200
+        if Path("experiments/plots/confusion_matrix.png").exists():
+            assert client.get("/api/plots/confusion_matrix.png").status_code == 200
 
 
 def test_tshark_pcap_inspection_and_summary(tmp_path: Path) -> None:
