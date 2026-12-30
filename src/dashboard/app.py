@@ -50,15 +50,21 @@ def ensure_controller_running() -> None:
     global _embedded_controller, _embedded_server
     if os.getenv("AUTO_START_EMBEDDED_CONTROLLER", "1") != "1":
         return
-    if mitigation_client.get_controller_status() is not None:
-        return
     if _embedded_server is not None:
         return
-    try:
-        _embedded_controller = WindowsSDNController(telemetry=telemetry)
-        _embedded_server = start_rest_server(_embedded_controller, host="127.0.0.1", port=RYU_REST_PORT)
-    except OSError as exc:
-        logger.warning("Could not bind embedded SDN controller on port %d: %s", RYU_REST_PORT, exc)
+    if mitigation_client.get_controller_status() is not None:
+        return
+
+    _embedded_controller = WindowsSDNController(telemetry=telemetry)
+    for candidate_port in (RYU_REST_PORT, 8081, 0):
+        try:
+            _embedded_server = start_rest_server(_embedded_controller, host="127.0.0.1", port=candidate_port)
+            actual_port = _embedded_server.server_address[1]
+            mitigation_client.base_url = f"http://127.0.0.1:{actual_port}"
+            logger.info("Dashboard connected to embedded SDN controller at %s", mitigation_client.base_url)
+            return
+        except OSError as exc:
+            logger.warning("Port %d unavailable for embedded SDN controller (%s); trying next.", candidate_port, exc)
 
 
 @asynccontextmanager
