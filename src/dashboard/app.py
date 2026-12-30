@@ -251,8 +251,8 @@ def api_unblock(req: UnblockRequest) -> Dict[str, Any]:
 
 
 @app.get("/", response_class=HTMLResponse)
-def index() -> str:
-    return """<!DOCTYPE html>
+def index() -> HTMLResponse:
+    html = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -365,9 +365,11 @@ def index() -> str:
   <script>
     function fmtTime(ts) {
       if (!ts) return '';
-      const dt = new Date(ts);
-      if (Number.isNaN(dt.getTime())) return String(ts).slice(11, 19);
-      return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      const raw = String(ts).trim();
+      const normalized = (raw.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(raw)) ? raw : (raw + 'Z');
+      const dt = new Date(normalized);
+      if (Number.isNaN(dt.getTime())) return raw.slice(11, 19);
+      return dt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
     }
 
     async function loadInterfaces() {
@@ -503,3 +505,4 @@ def index() -> str:
   </script>
 </body>
 </html>"""
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-store, no-cache, must-revalidate"})
