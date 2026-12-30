@@ -366,7 +366,10 @@ def index() -> str:
           sel.innerHTML = '<option value="">tshark unavailable (use PCAP upload/demo)</option>';
           return;
         }
-        sel.innerHTML = res.interfaces.map(i => `<option value="${i.device}">${i.label}</option>`).join('');
+        sel.innerHTML = res.interfaces.map(i => {
+          const isWifi = /\bwi-fi\b|\bwlan\b|\bethernet\b/i.test(i.label);
+          return `<option value="${i.device}" ${isWifi ? 'selected' : ''}>${i.label}</option>`;
+        }).join('');
       } catch (e) { console.error(e); }
     }
 

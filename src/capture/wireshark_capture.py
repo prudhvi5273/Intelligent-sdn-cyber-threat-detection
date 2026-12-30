@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -60,26 +61,47 @@ def capture_pcap(
     output_pcap: Optional[Path] = None,
     bpf_filter: str = "ip",
 ) -> Path:
-    """Capture live network packets from an interface (e.g., OVS s1-eth1 or eth0) into a PCAP file."""
-    tshark_bin = find_tshark_binary()
+    """Capture live network packets from an interface (e.g., OVS s1-eth1 or Windows Wi-Fi) into a PCAP file."""
     PCAP_DIR.mkdir(parents=True, exist_ok=True)
     if output_pcap is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        output_pcap = PCAP_DIR / f"capture_{interface}_{stamp}.pcap"
+        safe_iface = re.sub(r"[^A-Za-z0-9_.-]+", "_", interface).strip("_")[:48] or "iface"
+        output_pcap = PCAP_DIR / f"capture_{safe_iface}_{stamp}.pcap"
 
-    cmd = [
-        tshark_bin,
-        "-i",
-        interface,
-        "-a",
-        f"duration:{duration_seconds}",
-        "-f",
-        bpf_filter,
-        "-w",
-        str(output_pcap),
-    ]
-    logger.info("Starting tshark capture: %s", " ".join(cmd))
-    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    dumpcap_bin = find_dumpcap_binary()
+    if dumpcap_bin:
+        cmd = [
+            dumpcap_bin,
+            "-i",
+            interface,
+            "-P",
+            "-a",
+            f"duration:{duration_seconds}",
+            "-f",
+            bpf_filter,
+            "-w",
+            str(output_pcap),
+        ]
+    else:
+        tshark_bin = find_tshark_binary()
+        cmd = [
+            tshark_bin,
+            "-i",
+            interface,
+            "-F",
+            "pcap",
+            "-a",
+            f"duration:{duration_seconds}",
+            "-f",
+            bpf_filter,
+            "-w",
+            str(output_pcap),
+        ]
+
+    logger.info("Starting live capture: %s", " ".join(cmd))
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"Capture exited with code {proc.returncode}")
     logger.info("Saved PCAP capture to %s (%d bytes)", output_pcap, output_pcap.stat().st_size)
     return output_pcap
 
