@@ -158,6 +158,16 @@ class TelemetryStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def clear_all(self) -> None:
+        with self._lock, self._connect() as conn:
+            conn.executescript(
+                """
+                DELETE FROM detections;
+                DELETE FROM mitigations;
+                DELETE FROM controller_events;
+                """
+            )
+
     def get_summary_stats(self) -> Dict[str, Any]:
         with self._lock, self._connect() as conn:
             total = conn.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
