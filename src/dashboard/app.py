@@ -363,6 +363,13 @@ def index() -> str:
   </div>
 
   <script>
+    function fmtTime(ts) {
+      if (!ts) return '';
+      const dt = new Date(ts);
+      if (Number.isNaN(dt.getTime())) return String(ts).slice(11, 19);
+      return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+
     async function loadInterfaces() {
       try {
         const res = await fetch('/api/interfaces').then(r => r.json());
@@ -455,7 +462,7 @@ def index() -> str:
 
         document.getElementById('tbl-detections').innerHTML = (det.detections || []).map(d => `
           <tr>
-            <td>${(d.timestamp || '').slice(11,19)}</td>
+            <td>${fmtTime(d.timestamp)}</td>
             <td>${d.src_ip}</td>
             <td>${d.dst_ip}</td>
             <td>${d.protocol}:${d.dst_port}</td>
@@ -467,7 +474,7 @@ def index() -> str:
 
         document.getElementById('tbl-mitigations').innerHTML = (mit.mitigations || []).map(m => `
           <tr>
-            <td>${(m.timestamp || '').slice(11,19)}</td>
+            <td>${fmtTime(m.timestamp)}</td>
             <td>${m.src_ip} &rarr; ${m.dst_ip}</td>
             <td>${m.attack_category}</td>
             <td>${m.status}</td>
@@ -476,7 +483,7 @@ def index() -> str:
 
         document.getElementById('tbl-events').innerHTML = (ev.events || []).map(e => `
           <tr>
-            <td>${(e.timestamp || '').slice(11,19)}</td>
+            <td>${fmtTime(e.timestamp)}</td>
             <td>${e.event_type}</td>
             <td>${e.message}</td>
           </tr>`).join('');
