@@ -132,11 +132,16 @@ class TelemetryStore:
                 (ts, source, event_type, message),
             )
 
-    def get_recent_detections(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def get_recent_detections(self, limit: int = 50, malicious_only: bool = False) -> List[Dict[str, Any]]:
         with self._lock, self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM detections ORDER BY id DESC LIMIT ?", (limit,)
-            ).fetchall()
+            if malicious_only:
+                rows = conn.execute(
+                    "SELECT * FROM detections WHERE is_malicious = 1 ORDER BY id DESC LIMIT ?", (limit,)
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM detections ORDER BY id DESC LIMIT ?", (limit,)
+                ).fetchall()
             return [dict(r) for r in rows]
 
     def get_recent_mitigations(self, limit: int = 50) -> List[Dict[str, Any]]:

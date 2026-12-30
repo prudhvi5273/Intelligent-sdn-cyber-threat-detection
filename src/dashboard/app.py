@@ -109,8 +109,8 @@ def api_overview() -> Dict[str, Any]:
 
 
 @app.get("/api/detections")
-def api_detections(limit: int = 50) -> Dict[str, Any]:
-    return {"detections": telemetry.get_recent_detections(limit=limit)}
+def api_detections(limit: int = 50, malicious_only: bool = False) -> Dict[str, Any]:
+    return {"detections": telemetry.get_recent_detections(limit=limit, malicious_only=malicious_only)}
 
 
 @app.get("/api/mitigations")
@@ -317,7 +317,12 @@ def index() -> str:
   </div>
 
   <div class="panel">
-    <h2>Recent Flow Detections</h2>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+      <h2 style="margin:0;">Recent Flow Detections</h2>
+      <label style="font-size:13px; color:#cbd5e1; cursor:pointer;">
+        <input type="checkbox" id="chk-mal-only" onchange="refresh()" /> Show Malicious Only
+      </label>
+    </div>
     <table>
       <thead><tr><th>Timestamp</th><th>Src IP</th><th>Dst IP</th><th>Proto:Port</th><th>Category</th><th>Status</th><th>Confidence</th><th>Mitigation</th></tr></thead>
       <tbody id="tbl-detections"></tbody>
@@ -420,9 +425,10 @@ def index() -> str:
 
     async function refresh() {
       try {
+        const malOnly = document.getElementById('chk-mal-only').checked ? 'true' : 'false';
         const [ov, det, mit, ev, evalData] = await Promise.all([
           fetch('/api/overview').then(r => r.json()),
-          fetch('/api/detections?limit=15').then(r => r.json()),
+          fetch(`/api/detections?limit=20&malicious_only=${malOnly}`).then(r => r.json()),
           fetch('/api/mitigations?limit=10').then(r => r.json()),
           fetch('/api/events?limit=10').then(r => r.json()),
           fetch('/api/model-evaluation').then(r => r.json()),
